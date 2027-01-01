@@ -1,0 +1,21 @@
+{
+ "name": "Gogl-245t Haptic Touch",
+ "description": "Taptic Engine haptic feedback for Home Screen page swipes and folders.",
+ "packages": [
+  {
+   "id": "com.gogl245t.haptictouch",
+   "name": "Haptic Touch",
+   "version": "1.0.0",
+   "author": "Gogl-245t",
+   "description": "Adds crisp Taptic Engine feedback when flipping Home Screen pages or opening folders.",
+   "section": "System",
+   "prefs": [
+    { "key": "strength", "kind": "choice", "title": "Сила виброотклика", "options": ["Light (Лёгкий)", "Medium (Средний)", "Heavy (Мощный)", "Soft (Мягкий)", "Rigid (Чёткий щелчок)"], "default": "Medium (Средний)" },
+    { "key": "onPage", "kind": "switch", "title": "Отклик при смене страниц", "default": true },
+    { "key": "onFolder", "kind": "switch", "title": "Отклик при открытии папок", "default": true },
+    { "key": "onSwipe", "kind": "switch", "title": "Отклик при начале свайпа", "default": false }
+   ],
+   "script": "// Haptic Touch 1.0.0\n(() => {\n  const Gen = cls(\"UIImpactFeedbackGenerator\");\n  let active = true, timer = null, lastPage = -1, lastFolderOpen = false, wasDragging = false, cooldown = 0;\n\n  function getStyle() {\n    const s = pref(\"strength\") || \"Medium (Средний)\";\n    if (s.indexOf(\"Light\") !== -1) return 0;\n    if (s.indexOf(\"Heavy\") !== -1) return 2;\n    if (s.indexOf(\"Soft\") !== -1) return 3;\n    if (s.indexOf(\"Rigid\") !== -1) return 4;\n    return 1;\n  }\n\n  function buzz() {\n    const now = Date.now();\n    if (now - cooldown < 90) return;\n    cooldown = now;\n    try {\n      if (!Gen) return;\n      const g = Gen.alloc().initWithStyle_(getStyle());\n      if (g) {\n        if (g.respondsToSelector_(\"prepare\")) g.prepare();\n        if (g.respondsToSelector_(\"impactOccurred\")) g.impactOccurred();\n      }\n    } catch (_) {}\n  }\n\n  function checkState() {\n    if (!active) return;\n    try {\n      const onPage = pref(\"onPage\") == null ? true : !!pref(\"onPage\");\n      const onFolder = pref(\"onFolder\") == null ? true : !!pref(\"onFolder\");\n      const onSwipe = !!pref(\"onSwipe\");\n\n      if (onPage) {\n        const pcs = views(\"UIPageControl\");\n        for (let i = 0; i < pcs.length; i++) {\n          const pc = pcs[i];\n          if (!pc || !pc.window() || pc.isHidden()) continue;\n          const cur = Number(pc.currentPage());\n          if (Number.isFinite(cur) && cur >= 0) {\n            if (lastPage !== -1 && cur !== lastPage) buzz();\n            lastPage = cur;\n            break;\n          }\n        }\n      }\n\n      if (onFolder) {\n        let folderOpen = false;\n        const fvs = views(\"SBFloatyFolderView\");\n        for (let i = 0; i < fvs.length; i++) {\n          const fv = fvs[i];\n          if (fv && fv.window() && !fv.isHidden() && Number(fv.alpha()) > 0.2) {\n            folderOpen = true;\n            break;\n          }\n        }\n        if (folderOpen !== lastFolderOpen) {\n          buzz();\n          lastFolderOpen = folderOpen;\n        }\n      }\n\n      if (onSwipe) {\n        let dragging = false;\n        const svs = views(\"UIScrollView\");\n        for (let i = 0; i < svs.length; i++) {\n          const sv = svs[i];\n          if (sv && sv.window() && !sv.isHidden() && sv.isDragging()) {\n            dragging = true;\n            break;\n          }\n        }\n        if (dragging && !wasDragging) buzz();\n        wasDragging = dragging;\n      }\n    } catch (_) {}\n  }\n\n  function start() {\n    lastPage = -1;\n    lastFolderOpen = false;\n    wasDragging = false;\n    if (timer) { timer(); timer = null; }\n    if (active) {\n      timer = every(0.08, checkState);\n    }\n  }\n\n  onSwitch(v => { active = !!v; start(); });\n  onPrefs(start);\n  start();\n  log(\"Haptic Touch 1.0.0 loaded\");\n})();"
+  }
+ ]
+}
