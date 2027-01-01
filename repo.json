@@ -1,0 +1,62 @@
+{
+ "name": "My Custom Tweaks",
+ "description": "Personal jinsb tweak repository.",
+ "packages": [
+  {
+   "id": "io.github.custom.tapflash",
+   "name": "Tap Flash",
+   "version": "1.0.0",
+   "author": "CustomDev",
+   "description": "Displays a smooth customizable ripple ring wherever you touch the screen.",
+   "section": "Effects",
+   "prefs": [
+    {
+     "key": "color",
+     "kind": "choice",
+     "title": "Ripple Color",
+     "options": [
+      "Cyan",
+      "Neon Green",
+      "Crimson",
+      "Gold",
+      "Violet",
+      "White"
+     ],
+     "default": "Cyan"
+    },
+    {
+     "key": "size",
+     "kind": "slider",
+     "title": "Max Size (px)",
+     "min": 30,
+     "max": 140,
+     "step": 5,
+     "default": 65
+    },
+    {
+     "key": "speed",
+     "kind": "slider",
+     "title": "Animation Speed (%)",
+     "min": 50,
+     "max": 200,
+     "step": 10,
+     "default": 100
+    },
+    {
+     "key": "opacity",
+     "kind": "slider",
+     "title": "Brightness (%)",
+     "min": 20,
+     "max": 100,
+     "step": 5,
+     "default": 75
+    },
+    {
+     "kind": "note",
+     "title": "Touch anywhere on the Home Screen or Lock Screen to trigger the ripple effect."
+    }
+   ],
+   "script": "// Tap Flash 1.0.0 for jinsb\n(() => {\n  const V = cls(\"UIView\"), C = cls(\"UIColor\"), KF = cls(\"CAKeyframeAnimation\"), Group = cls(\"CAAnimationGroup\");\n  let active = true;\n  const seen = new Set();\n  const palette = {\n    \"Cyan\": [0.15, 0.88, 1.0],\n    \"Neon Green\": [0.22, 1.0, 0.42],\n    \"Crimson\": [1.0, 0.22, 0.36],\n    \"Gold\": [1.0, 0.82, 0.18],\n    \"Violet\": [0.68, 0.35, 1.0],\n    \"White\": [1.0, 1.0, 1.0]\n  };\n\n  const clamp = (k, min, max, def) => {\n    const v = Number(pref(k));\n    return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def;\n  };\n\n  function spawn(win, x, y) {\n    try {\n      const size = clamp(\"size\", 30, 140, 65);\n      const speed = clamp(\"speed\", 50, 200, 100) / 100;\n      const alpha = clamp(\"opacity\", 20, 100, 75) / 100;\n      const rgb = palette[pref(\"color\")] || palette[\"Cyan\"];\n      const dur = 0.42 / speed;\n\n      const ring = V.new();\n      ring.setFrame_([x - size / 2, y - size / 2, size, size]);\n      ring.setUserInteractionEnabled_(false);\n      ring.setAccessibilityElementsHidden_(true);\n      ring.setBackgroundColor_(C.clearColor());\n      ring.setAlpha_(0);\n\n      const layer = ring.layer();\n      layer.setCornerRadius_(size / 2);\n      layer.setBorderWidth_(2.5);\n      layer.setBorderColor_(C.colorWithRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], 1).CGColor());\n      layer.setZPosition_(9999);\n\n      whenGone(ring, \"removeFromSuperview\", 0);\n      win.addSubview_(ring);\n\n      const scale = KF.animationWithKeyPath_(\"transform.scale\");\n      scale.setValues_([0.18, 0.72, 1.0]);\n      scale.setKeyTimes_([0, 0.55, 1]);\n\n      const fade = KF.animationWithKeyPath_(\"opacity\");\n      fade.setValues_([0, alpha, alpha * 0.45, 0]);\n      fade.setKeyTimes_([0, 0.15, 0.65, 1]);\n\n      const grp = Group.animation();\n      grp.setAnimations_([scale, fade]);\n      grp.setDuration_(dur);\n      layer.addAnimation_forKey_(grp, \"tapflash.ripple\");\n\n      after(dur + 0.05, () => {\n        try { ring.removeFromSuperview(); } catch (_) {}\n      });\n    } catch (e) {\n      log(\"Tap Flash error: \" + String(e));\n    }\n  }\n\n  function handleEvent(app, orig, event) {\n    orig();\n    if (!active || !event) return;\n    try {\n      if (!event.respondsToSelector_(\"allTouches\")) return;\n      const touches = event.allTouches();\n      if (!touches) return;\n      const list = touches.allObjects ? touches.allObjects() : [];\n      for (const t of list) {\n        if (Number(t.phase()) !== 0) continue;\n        const id = String(t.hash());\n        if (seen.has(id)) continue;\n        seen.add(id);\n        after(0.4, () => seen.delete(id));\n        const win = t.window();\n        if (!win) continue;\n        const pt = t.locationInView_(win);\n        if (pt && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {\n          spawn(win, pt[0], pt[1]);\n        }\n      }\n    } catch (_) {}\n  }\n\n  try {\n    hook(\"UIApplication\", \"sendEvent:\", handleEvent);\n    log(\"Tap Flash 1.0.0 loaded\");\n  } catch (e) {\n    log(\"Tap Flash hook failed: \" + String(e));\n  }\n\n  onSwitch(v => { active = !!v; });\n})();"
+  }
+ ]
+}
