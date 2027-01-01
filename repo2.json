@@ -1,0 +1,33 @@
+{
+ "id": "com.gogl245t.homepivot",
+ "name": "Home Pivot",
+ "version": "1.0.0",
+ "author": "Gogl-245t",
+ "description": "Поворот рабочего стола SpringBoard по датчику ориентации или в заданный угол без респринга.",
+ "section": "Home Screen",
+ "prefs": [
+  {
+   "key": "mode",
+   "kind": "choice",
+   "title": "Режим поворота",
+   "options": [
+    "Auto Sensor (по датчику)",
+    "Landscape Left (90°)",
+    "Landscape Right (-90°)",
+    "Upside Down (180°)"
+   ],
+   "default": "Auto Sensor (по датчику)"
+  },
+  {
+   "key": "smooth",
+   "kind": "switch",
+   "title": "Плавная анимация поворота",
+   "default": true
+  },
+  {
+   "kind": "note",
+   "title": "В режиме датчика твик отслеживает положение устройства через UIDevice и плавно разворачивает рабочий стол (SBRootFolderView / SBHomeScreenView) с подгонкой размеров под экран."
+  }
+ ],
+ "script": "// Home Pivot 1.0.0 for jinsb\n(() => {\n  const Device = cls(\"UIDevice\"), Screen = cls(\"UIScreen\"), KF = cls(\"CAKeyframeAnimation\");\n  let active = true, timer = null, currentAngle = 0, baseW = 0, baseH = 0;\n\n  function initMetrics() {\n    try {\n      const dev = Device && Device.respondsToSelector_(\"currentDevice\") ? Device.currentDevice() : null;\n      if (dev && dev.respondsToSelector_(\"beginGeneratingDeviceOrientationNotifications\")) {\n        dev.beginGeneratingDeviceOrientationNotifications();\n      }\n      const ms = Screen.mainScreen().bounds();\n      const w = Number(ms[2]), h = Number(ms[3]);\n      if (w > 0 && h > 0) {\n        baseW = Math.min(w, h);\n        baseH = Math.max(w, h);\n      }\n    } catch (_) {}\n  }\n\n  function getTargetAngle() {\n    const mode = pref(\"mode\") || \"Auto Sensor (по датчику)\";\n    if (mode === \"Landscape Left (90°)\") return Math.PI / 2;\n    if (mode === \"Landscape Right (-90°)\") return -Math.PI / 2;\n    if (mode === \"Upside Down (180°)\") return Math.PI;\n    try {\n      const dev = Device.currentDevice();\n      const o = dev && dev.respondsToSelector_(\"orientation\") ? Number(dev.orientation()) : 1;\n      if (o === 3) return Math.PI / 2;\n      if (o === 4) return -Math.PI / 2;\n      if (o === 2) return Math.PI;\n      if (o === 1) return 0;\n      return currentAngle;\n    } catch (_) {\n      return 0;\n    }\n  }\n\n  function findTargets() {\n    let list = [];\n    try { list = views(\"SBRootFolderView\"); } catch (_) {}\n    if (!list || !list.length) {\n      try { list = views(\"SBHomeScreenView\"); } catch (_) {}\n    }\n    return list || [];\n  }\n\n  function applyAngle(angle, animate) {\n    if (baseW <= 0 || baseH <= 0) initMetrics();\n    if (baseW <= 0 || baseH <= 0) return;\n    const targets = findTargets();\n    if (!targets.length) return;\n\n    const isLandscape = Math.abs(Math.abs(angle) - Math.PI / 2) < 0.05;\n    const targetW = isLandscape ? baseH : baseW;\n    const targetH = isLandscape ? baseW : baseH;\n    const prevAngle = currentAngle;\n\n    for (const v of targets) {\n      try {\n        if (!v || !v.window() || v.isHidden()) continue;\n        const layer = v.layer();\n        if (!layer) continue;\n\n        const rot = KF.animationWithKeyPath_(\"transform.rotation.z\");\n        rot.setValues_(animate ? [prevAngle, angle] : [angle, angle]);\n        rot.setKeyTimes_([0, 1]);\n        rot.setDuration_(animate && Math.abs(angle - prevAngle) > 0.01 ? 0.28 : 0.01);\n        rot.setFillMode_(\"forwards\");\n        rot.setRemovedOnCompletion_(false);\n        layer.addAnimation_forKey_(rot, \"homepivot.rotate\");\n\n        if (v.respondsToSelector_(\"setBounds_\")) {\n          v.setBounds_([0, 0, targetW, targetH]);\n        }\n        if (v.respondsToSelector_(\"setCenter_\")) {\n          v.setCenter_([baseW / 2, baseH / 2]);\n        }\n      } catch (e) {\n        log(\"Home Pivot error: \" + String(e));\n      }\n    }\n    currentAngle = angle;\n  }\n\n  function tick() {\n    if (!active) return;\n    try {\n      const target = getTargetAngle();\n      const smooth = pref(\"smooth\") == null ? true : !!pref(\"smooth\");\n      if (Math.abs(target - currentAngle) > 0.01) {\n        applyAngle(target, smooth);\n      }\n    } catch (_) {}\n  }\n\n  function start() {\n    if (timer) { timer(); timer = null; }\n    if (active) {\n      initMetrics();\n      const smooth = pref(\"smooth\") == null ? true : !!pref(\"smooth\");\n      applyAngle(getTargetAngle(), smooth);\n      timer = every(0.45, tick);\n    } else {\n      applyAngle(0, false);\n    }\n  }\n\n  onSwitch(v => { active = !!v; start(); });\n  onPrefs(() => { if (active) applyAngle(getTargetAngle(), pref(\"smooth\") == null ? true : !!pref(\"smooth\")); });\n  start();\n  log(\"Home Pivot 1.0.0 loaded\");\n})();"
+}
