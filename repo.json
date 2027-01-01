@@ -1,0 +1,68 @@
+{
+  "name": "Gogl-245t Effects",
+  "description": "Легкие визуальные эффекты SpringBoard для jinsb.",
+  "packages": [
+    {
+      "id": "com.gogl245t.tapflash",
+      "name": "Tap Flash",
+      "version": "1.0.0",
+      "author": "Gogl-245t",
+      "description": "Плавные вспышки и световой шлейф от свайпов на домашнем экране и экране блокировки. Скрипт работает в SpringBoard и продолжает работу после закрытия jinsb.",
+      "section": "Effects",
+      "prefs": [
+        {
+          "key": "style",
+          "kind": "choice",
+          "title": "Стиль вспышки",
+          "options": ["Rainbow trail", "Neon sphere", "Ring", "Spinning star", "Diamond"],
+          "default": "Rainbow trail"
+        },
+        {
+          "key": "color",
+          "kind": "choice",
+          "title": "Цвет",
+          "options": ["Electric Blue", "Violet", "Rose", "Amber", "Mint", "White"],
+          "default": "Electric Blue"
+        },
+        {
+          "key": "size",
+          "kind": "slider",
+          "title": "Размер",
+          "min": 20,
+          "max": 128,
+          "step": 2,
+          "default": 64
+        },
+        {
+          "key": "speed",
+          "kind": "slider",
+          "title": "Скорость",
+          "min": 0.5,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "opacity",
+          "kind": "slider",
+          "title": "Прозрачность",
+          "min": 0.15,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        },
+        {
+          "key": "trail",
+          "kind": "switch",
+          "title": "Показывать шлейф при движении",
+          "default": true
+        },
+        {
+          "kind": "note",
+          "title": "Свайпы считываются опросом panGestureRecognizer у UIScrollView. Источник не перехватывает системные события."
+        }
+      ],
+      "script": "(function () {\n  var UIViewClass = null;\n  var UILabelClass = null;\n  var UIColorClass = null;\n  var UIFontClass = null;\n  var KeyframeClass = null;\n  var GroupClass = null;\n  var pollStop = null;\n  var running = false;\n  var overlays = [];\n  var activeGestures = {};\n  var colorCursor = 0;\n  var rainbow = [[1, 0.12, 0.22], [1, 0.46, 0.08], [1, 0.84, 0.08], [0.2, 0.92, 0.4], [0.08, 0.8, 1], [0.32, 0.38, 1], [0.9, 0.24, 0.85]];\n\n  function countOf(collection) {\n    try { if (collection && typeof collection.count === 'function') return Number(collection.count()); } catch (e) {}\n    try { if (collection && typeof collection.length === 'number') return collection.length; } catch (e) {}\n    return 0;\n  }\n\n  function itemAt(collection, index) {\n    try { if (collection && typeof collection.objectAtIndex_ === 'function') return collection.objectAtIndex_(index); } catch (e) {}\n    try { return collection[index]; } catch (e) {}\n    return null;\n  }\n\n  function coordinate(vector, index) {\n    try { if (vector && typeof vector.objectAtIndex_ === 'function') return Number(vector.objectAtIndex_(index)); } catch (e) {}\n    try { return Number(vector[index]); } catch (e) {}\n    return NaN;\n  }\n\n  function bounded(value, fallback, minimum, maximum) {\n    var number = Number(value);\n    if (!isFinite(number)) number = fallback;\n    return Math.max(minimum, Math.min(maximum, number));\n  }\n\n  function rgbColor(rgb) {\n    try { return UIColorClass.colorWithRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], 1); } catch (e) { return null; }\n  }\n\n  function selectedColor() {\n    try {\n      var choice = pref('color');\n      if (choice === 'White') return UIColorClass.whiteColor();\n      var choices = {\n        'Electric Blue': [0.12, 0.72, 1],\n        'Violet': [0.57, 0.28, 1],\n        'Rose': [1, 0.22, 0.48],\n        'Amber': [1, 0.58, 0.08],\n        'Mint': [0.12, 0.92, 0.66]\n      };\n      return rgbColor(choices[choice] || choices['Electric Blue']);\n    } catch (e) { return null; }\n  }\n\n  function overlayFor(win, bounds) {\n    try {\n      if (!win || !UIViewClass || !UIColorClass) return null;\n      var key = String(win);\n      var width = coordinate(bounds, 2);\n      var height = coordinate(bounds, 3);\n      if (!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) return null;\n      for (var i = 0; i < overlays.length; i++) {\n        try {\n          var current = overlays[i].view;\n          var attached = current.window();\n          if (attached && String(attached) === key) {\n            current.setFrame_([0, 0, width, height]);\n            return current;\n          }\n        } catch (e) {}\n      }\n      var view = UIViewClass.alloc().initWithFrame_([0, 0, width, height]);\n      if (!view) return null;\n      view.setBackgroundColor_(UIColorClass.clearColor());\n      view.setUserInteractionEnabled_(false);\n      view.setOpaque_(false);\n      view.setClipsToBounds_(false);\n      win.addSubview_(view);\n      var owner = view.window();\n      if (!owner || String(owner) !== key) {\n        if (owner) view.removeFromSuperview();\n        return null;\n      }\n      overlays.push({ key: key, view: view });\n      return view;\n    } catch (e) { return null; }\n  }\n\n  function removeView(view) {\n    try {\n      if (view && view.window()) view.removeFromSuperview();\n    } catch (e) {}\n  }\n\n  function animate(view, duration, alpha, rotations, scales) {\n    try {\n      if (!view || !view.window()) return;\n      after(duration + 0.08, function () { removeView(view); });\n    } catch (e) { return; }\n    try {\n      if (!KeyframeClass || !GroupClass || !view.window()) return;\n      var scale = KeyframeClass.animationWithKeyPath_('transform.scale');\n      scale.setValues_(scales || [0.08, 1.18, 0.86]);\n      scale.setKeyTimes_([0, 0.24, 1]);\n      scale.setDuration_(duration);\n      var fade = KeyframeClass.animationWithKeyPath_('opacity');\n      fade.setValues_([alpha, alpha * 0.72, 0]);\n      fade.setKeyTimes_([0, 0.34, 1]);\n      fade.setDuration_(duration);\n      var animations = [scale, fade];\n      if (rotations && rotations.length > 1) {\n        var turn = KeyframeClass.animationWithKeyPath_('transform.rotation.z');\n        var times = [];\n        for (var i = 0; i < rotations.length; i++) times.push(i / (rotations.length - 1));\n        turn.setValues_(rotations);\n        turn.setKeyTimes_(times);\n        turn.setDuration_(duration);\n        animations.push(turn);\n      }\n      var group = GroupClass.animation();\n      group.setAnimations_(animations);\n      group.setDuration_(duration);\n      view.layer().addAnimation_forKey_(group, 'tapflash');\n    } catch (e) {}\n  }\n\n  function particle(overlay, x, y, diameter, color, alpha, shape, duration, rotations, scales, glyph) {\n    try {\n      if (!overlay || !overlay.window()) return null;\n      var factory = shape === 'label' ? UILabelClass : UIViewClass;\n      if (!factory) return null;\n      var view = factory.alloc().initWithFrame_([x - diameter / 2, y - diameter / 2, diameter, diameter]);\n      if (!view) return null;\n      overlay.addSubview_(view);\n      var owner = view.window();\n      if (!owner) {\n        view.removeFromSuperview();\n        return null;\n      }\n      view.setUserInteractionEnabled_(false);\n      view.setOpaque_(false);\n      view.setAlpha_(1);\n      if (shape === 'label') {\n        view.setBackgroundColor_(UIColorClass.clearColor());\n        view.setText_(glyph || String.fromCharCode(0x2726));\n        view.setTextColor_(color || UIColorClass.whiteColor());\n        view.setTextAlignment_(1);\n        view.setFont_(UIFontClass.systemFontOfSize_(diameter * 0.9));\n      } else {\n        view.setBackgroundColor_(color || UIColorClass.whiteColor());\n        if (shape === 'circle') {\n          view.setClipsToBounds_(true);\n          view.layer().setCornerRadius_(diameter / 2);\n        }\n      }\n      animate(view, duration, alpha, rotations, scales);\n      return view;\n    } catch (e) { return null; }\n  }\n\n  function effect(overlay, x, y, dx, dy) {\n    try {\n      var size = bounded(pref('size'), 64, 20, 128);\n      var speed = bounded(pref('speed'), 1, 0.5, 2);\n      var opacity = bounded(pref('opacity'), 0.85, 0.15, 1);\n      var duration = bounded(0.86 / speed, 0.28, 0.28, 1.72);\n      var style = pref('style') || 'Rainbow trail';\n      var color = selectedColor() || UIColorClass.whiteColor();\n      if (style === 'Neon sphere') {\n        particle(overlay, x, y, size, color, opacity * 0.2, 'circle', duration, null, [0.34, 1.26, 1.52]);\n        particle(overlay, x, y, size * 0.66, color, opacity * 0.42, 'circle', duration * 0.92, null, [0.08, 1.2, 1.42]);\n        particle(overlay, x, y, size * 0.2, UIColorClass.whiteColor(), opacity, 'circle', duration * 0.78, null, [0.04, 1.18, 0.78]);\n        return;\n      }\n      if (style === 'Ring') {\n        for (var r = 0; r < 14; r++) {\n          var angle = Math.PI * 2 * r / 14;\n          var radius = size * 0.37;\n          particle(overlay, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, size * 0.105, color, opacity * 0.92, 'circle', duration, null, [0.12, 1.32, 0.78]);\n        }\n        return;\n      }\n      if (style === 'Spinning star') {\n        particle(overlay, x, y, size * 1.08, color, opacity, 'label', duration, [0, 1.57, 3.14, 4.71, 6.28], [0.08, 1.2, 0.82], String.fromCharCode(0x2726));\n        return;\n      }\n      if (style === 'Diamond') {\n        particle(overlay, x, y, size * 0.62, color, opacity, 'square', duration, [0.785, 2.356, 3.927, 5.498, 7.069], [0.06, 1.25, 0.82]);\n        return;\n      }\n      var magnitude = Math.sqrt(dx * dx + dy * dy);\n      if (magnitude < 1) { dx = 1; dy = 0; magnitude = 1; }\n      dx /= magnitude;\n      dy /= magnitude;\n      for (var t = 0; t < 6; t++) {\n        var back = (5 - t) * size * 0.105;\n        var rgb = rainbow[(colorCursor + t) % rainbow.length];\n        particle(overlay, x - dx * back, y - dy * back, size * (0.2 - t * 0.018), rgbColor(rgb), opacity * (1 - t * 0.07), 'circle', duration * (0.72 + t * 0.045), null, [0.12, 1.14, 0.62]);\n      }\n      colorCursor = (colorCursor + 1) % rainbow.length;\n    } catch (e) {}\n  }\n\n  function poll() {\n    if (!running) return;\n    var collection = null;\n    try { collection = views('UIScrollView'); } catch (e) { return; }\n    var total = countOf(collection);\n    var seen = {};\n    var now = Date.now();\n    for (var i = 0; i < total; i++) {\n      var scroll = itemAt(collection, i);\n      try {\n        if (!scroll) continue;\n        var win = scroll.window();\n        if (!win) continue;\n        var pan = scroll.panGestureRecognizer();\n        if (!pan) continue;\n        var state = Number(pan.state());\n        var key = String(scroll) + '|' + String(pan);\n        if (state !== 1 && state !== 2) {\n          if (activeGestures[key]) delete activeGestures[key];\n          continue;\n        }\n        seen[key] = true;\n        var point = pan.locationInView_(win);\n        var x = coordinate(point, 0);\n        var y = coordinate(point, 1);\n        if (!isFinite(x) || !isFinite(y)) continue;\n        var bounds = win.bounds();\n        var width = coordinate(bounds, 2);\n        var height = coordinate(bounds, 3);\n        if (!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) continue;\n        var overlay = overlayFor(win, bounds);\n        if (!overlay || !overlay.window()) continue;\n        var record = activeGestures[key];\n        if (!record || state === 1) {\n          record = { x: x, y: y, lastEmit: now, lastSeen: now };\n          activeGestures[key] = record;\n          effect(overlay, x, y, 1, 0);\n        } else {\n          var dx = x - record.x;\n          var dy = y - record.y;\n          if (pref('trail') && dx * dx + dy * dy > 4 && now - record.lastEmit >= 70) {\n            effect(overlay, x, y, dx, dy);\n            record.lastEmit = now;\n          }\n          record.x = x;\n          record.y = y;\n          record.lastSeen = now;\n        }\n      } catch (e) {}\n    }\n    var keys = Object.keys(activeGestures);\n    for (var j = 0; j < keys.length; j++) {\n      var gestureKey = keys[j];\n      if (!seen[gestureKey] && now - activeGestures[gestureKey].lastSeen > 180) delete activeGestures[gestureKey];\n    }\n  }\n\n  function clearOverlays() {\n    var old = overlays;\n    overlays = [];\n    activeGestures = {};\n    for (var i = 0; i < old.length; i++) {\n      try {\n        var view = old[i].view;\n        if (view && view.window()) view.removeFromSuperview();\n      } catch (e) {}\n    }\n  }\n\n  function start() {\n    if (running) return;\n    running = true;\n    pollStop = every(0.05, poll);\n    after(0.12, poll);\n  }\n\n  function stop() {\n    running = false;\n    try { if (pollStop) pollStop(); } catch (e) {}\n    pollStop = null;\n    clearOverlays();\n  }\n\n  try {\n    UIViewClass = cls('UIView');\n    UILabelClass = cls('UILabel');\n    UIColorClass = cls('UIColor');\n    UIFontClass = cls('UIFont');\n    KeyframeClass = cls('CAKeyframeAnimation');\n    GroupClass = cls('CAAnimationGroup');\n  } catch (e) {}\n\n  onPrefs(function () { if (running) poll(); });\n  onSwitch(function (on) { if (on) start(); else stop(); });\n  start();\n  log('Tap Flash active: UIScrollView pan gestures are observed without hooks.');\n})();"
+    }
+  ]
+}
