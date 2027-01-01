@@ -5,33 +5,65 @@
   {
    "id": "io.github.custom.tapflash",
    "name": "Tap Flash",
-   "version": "1.0.2",
+   "version": "2.0.0",
    "author": "Gogl-245t",
-   "description": "Displays a smooth customizable ripple pulse wherever you touch the screen.",
+   "description": "Multi-style touch trail effects: Neon Orb, Hollow Ring, Rainbow Trail, Starburst, Rotating Diamond, Hearts, and Custom PNG Image.",
    "section": "Effects",
    "prefs": [
     {
+     "key": "style",
+     "kind": "choice",
+     "title": "Effect Style",
+     "options": [
+      "Neon Orb",
+      "Hollow Ring",
+      "Rainbow Trail",
+      "Starburst",
+      "Cyber Diamond",
+      "Floating Hearts",
+      "Custom Image URL"
+     ],
+     "default": "Rainbow Trail"
+    },
+    {
      "key": "color",
      "kind": "choice",
-     "title": "Ripple Color",
+     "title": "Color (for non-rainbow styles)",
      "options": [
-      "Cyan",
       "Neon Green",
+      "Electric Cyan",
+      "Cyber Pink",
       "Crimson",
-      "Gold",
-      "Violet",
-      "White"
+      "Solar Gold",
+      "Ultra Violet",
+      "Pure White"
      ],
-     "default": "Cyan"
+     "default": "Neon Green"
+    },
+    {
+     "key": "customUrl",
+     "kind": "text",
+     "title": "Custom Image URL (.png)",
+     "placeholder": "https://catbox.moe",
+     "default": ""
     },
     {
      "key": "size",
      "kind": "slider",
-     "title": "Max Size (px)",
-     "min": 30,
+     "title": "Effect Size (px)",
+     "min": 25,
      "max": 140,
      "step": 5,
-     "default": 75
+     "default": 65
+    },
+    {
+     "key": "density",
+     "kind": "slider",
+     "title": "Trail Density (1 = dense, 5 = sparse)",
+     "min": 1,
+     "max": 5,
+     "step": 1,
+     "default": 2
     },
     {
      "key": "speed",
@@ -49,14 +81,14 @@
      "min": 20,
      "max": 100,
      "step": 5,
-     "default": 85
+     "default": 90
     },
     {
      "kind": "note",
-     "title": "Works in background after closing jinsb. Touch anywhere on the Home Screen or Lock Screen."
+     "title": "For Custom Image: upload any transparent PNG to catbox.moe or imgbb.com and paste the direct image link above."
     }
    ],
-   "script": "// Tap Flash 1.0.2 for jinsb\n(() => {\n  const V = cls(\"UIView\"), C = cls(\"UIColor\"), KF = cls(\"CAKeyframeAnimation\"), Group = cls(\"CAAnimationGroup\");\n  let active = true, timer = null, lastKey = \"\";\n  const palette = {\n    \"Cyan\": [0.15, 0.88, 1.0],\n    \"Neon Green\": [0.22, 1.0, 0.42],\n    \"Crimson\": [1.0, 0.22, 0.36],\n    \"Gold\": [1.0, 0.82, 0.18],\n    \"Violet\": [0.68, 0.35, 1.0],\n    \"White\": [1.0, 1.0, 1.0]\n  };\n\n  const clamp = (k, min, max, def) => {\n    const v = Number(pref(k));\n    return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def;\n  };\n\n  function spawn(parent, x, y) {\n    try {\n      const size = clamp(\"size\", 30, 140, 75);\n      const speed = clamp(\"speed\", 50, 200, 100) / 100;\n      const alpha = clamp(\"opacity\", 20, 100, 85) / 100;\n      const rgb = palette[pref(\"color\")] || palette[\"Cyan\"];\n      const dur = 0.45 / speed;\n      const color = C.colorWithRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], 1);\n\n      const outer = V.new();\n      outer.setFrame_([x - size / 2, y - size / 2, size, size]);\n      outer.setUserInteractionEnabled_(false);\n      outer.setAccessibilityElementsHidden_(true);\n      outer.setBackgroundColor_(color);\n      outer.setAlpha_(0);\n      outer.layer().setCornerRadius_(size / 2);\n      outer.layer().setZPosition_(9999);\n\n      const coreSize = size * 0.45;\n      const core = V.new();\n      core.setFrame_([(size - coreSize) / 2, (size - coreSize) / 2, coreSize, coreSize]);\n      core.setUserInteractionEnabled_(false);\n      core.setBackgroundColor_(C.whiteColor());\n      core.setAlpha_(0.7);\n      core.layer().setCornerRadius_(coreSize / 2);\n      outer.addSubview_(core);\n\n      whenGone(outer, \"removeFromSuperview\", 0);\n      parent.addSubview_(outer);\n\n      const scale = KF.animationWithKeyPath_(\"transform.scale\");\n      scale.setValues_([0.15, 0.78, 1.0]);\n      scale.setKeyTimes_([0, 0.5, 1]);\n\n      const fade = KF.animationWithKeyPath_(\"opacity\");\n      fade.setValues_([0, alpha, alpha * 0.45, 0]);\n      fade.setKeyTimes_([0, 0.12, 0.6, 1]);\n\n      const grp = Group.animation();\n      grp.setAnimations_([scale, fade]);\n      grp.setDuration_(dur);\n      outer.layer().addAnimation_forKey_(grp, \"tapflash.ripple\");\n\n      after(dur + 0.06, () => {\n        try { outer.removeFromSuperview(); } catch (_) {}\n      });\n    } catch (_) {}\n  }\n\n  function trackTouches() {\n    if (!active) return;\n    try {\n      for (const sv of views(\"UIScrollView\")) {\n        if (!sv.window() || sv.isHidden()) continue;\n        if (sv.isTracking() || sv.isDragging()) {\n          const pan = sv.respondsToSelector_(\"panGestureRecognizer\") ? sv.panGestureRecognizer() : null;\n          if (pan && pan.numberOfTouches() > 0) {\n            const win = sv.window();\n            const pt = pan.locationInView_(win);\n            const key = `${Math.round(pt[0] / 12)}x${Math.round(pt[1] / 12)}`;\n            if (key !== lastKey && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {\n              lastKey = key;\n              spawn(win, pt[0], pt[1]);\n              after(0.18, () => { if (lastKey === key) lastKey = \"\"; });\n            }\n          }\n        }\n      }\n    } catch (_) {}\n  }\n\n  function start() {\n    if (timer) { timer(); timer = null; }\n    if (active) {\n      timer = every(0.03, trackTouches);\n    }\n  }\n\n  onSwitch(v => { active = !!v; start(); });\n  start();\n  log(\"Tap Flash 1.0.2 loaded\");\n})();"
+   "script": "// Tap Flash 2.0.0 for jinsb\n(() => {\n  const V = cls(\"UIView\"), IV = cls(\"UIImageView\"), IMG = cls(\"UIImage\"), URL = cls(\"NSURL\"), DATA = cls(\"NSData\");\n  const C = cls(\"UIColor\"), LBL = cls(\"UILabel\"), FONT = cls(\"UIFont\");\n  const KF = cls(\"CAKeyframeAnimation\"), Group = cls(\"CAAnimationGroup\");\n  let active = true, timer = null, lastKey = \"\", hue = 0;\n  let cachedUrl = \"\", cachedImg = null;\n\n  const palette = {\n    \"Neon Green\": [0.22, 1.0, 0.42],\n    \"Electric Cyan\": [0.12, 0.88, 1.0],\n    \"Cyber Pink\": [1.0, 0.18, 0.62],\n    \"Crimson\": [1.0, 0.22, 0.32],\n    \"Solar Gold\": [1.0, 0.82, 0.16],\n    \"Ultra Violet\": [0.68, 0.35, 1.0],\n    \"Pure White\": [1.0, 1.0, 1.0]\n  };\n\n  const clamp = (k, min, max, def) => {\n    const v = Number(pref(k));\n    return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def;\n  };\n\n  function getCustomImage(urlStr) {\n    if (!urlStr || !urlStr.startsWith(\"http\")) return null;\n    if (cachedUrl === urlStr && cachedImg) return cachedImg;\n    try {\n      const nsUrl = URL.URLWithString_(urlStr);\n      if (!nsUrl) return null;\n      const data = DATA.dataWithContentsOfURL_(nsUrl);\n      if (!data) return null;\n      const img = IMG.imageWithData_(data);\n      if (img) { cachedUrl = urlStr; cachedImg = img; }\n      return img;\n    } catch (_) { return null; }\n  }\n\n  function getColor(style) {\n    if (style === \"Rainbow Trail\") {\n      hue = (hue + 0.06) % 1.0;\n      return C.colorWithHue_saturation_brightness_alpha_(hue, 0.9, 1.0, 1.0);\n    }\n    const rgb = palette[pref(\"color\")] || palette[\"Neon Green\"];\n    return C.colorWithRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], 1.0);\n  }\n\n  function spawn(parent, x, y) {\n    try {\n      const style = pref(\"style\") || \"Rainbow Trail\";\n      const size = clamp(\"size\", 25, 140, 65);\n      const speed = clamp(\"speed\", 50, 200, 100) / 100;\n      const alpha = clamp(\"opacity\", 20, 100, 90) / 100;\n      const dur = 0.5 / speed;\n      const col = getColor(style);\n\n      const box = V.new();\n      box.setFrame_([x - size / 2, y - size / 2, size, size]);\n      box.setUserInteractionEnabled_(false);\n      box.setAccessibilityElementsHidden_(true);\n      box.setAlpha_(0);\n      box.layer().setZPosition_(9999);\n\n      let addSpin = false;\n\n      if (style === \"Custom Image URL\") {\n        const img = getCustomImage(String(pref(\"customUrl\") || \"\").trim());\n        if (img) {\n          const iv = IV.new();\n          iv.setFrame_([0, 0, size, size]);\n          iv.setImage_(img);\n          iv.setContentMode_(1);\n          box.addSubview_(iv);\n          addSpin = true;\n        } else {\n          box.setBackgroundColor_(col);\n          box.layer().setCornerRadius_(size / 2);\n        }\n      } else if (style === \"Hollow Ring\") {\n        box.setBackgroundColor_(col);\n        box.setClipsToBounds_(true);\n        box.layer().setCornerRadius_(size / 2);\n        const hole = V.new();\n        const pad = Math.max(3, size * 0.1);\n        hole.setFrame_([pad, pad, size - pad * 2, size - pad * 2]);\n        hole.setBackgroundColor_(C.blackColor());\n        hole.setAlpha_(0.85);\n        hole.layer().setCornerRadius_((size - pad * 2) / 2);\n        box.addSubview_(hole);\n      } else if (style === \"Starburst\") {\n        const bar1 = V.new();\n        bar1.setFrame_([size * 0.43, 0, size * 0.14, size]);\n        bar1.setBackgroundColor_(col);\n        bar1.layer().setCornerRadius_(size * 0.07);\n        const bar2 = V.new();\n        bar2.setFrame_([0, size * 0.43, size, size * 0.14]);\n        bar2.setBackgroundColor_(col);\n        bar2.layer().setCornerRadius_(size * 0.07);\n        const dot = V.new();\n        dot.setFrame_([size * 0.35, size * 0.35, size * 0.3, size * 0.3]);\n        dot.setBackgroundColor_(C.whiteColor());\n        dot.layer().setCornerRadius_(size * 0.15);\n        box.addSubview_(bar1);\n        box.addSubview_(bar2);\n        box.addSubview_(dot);\n        addSpin = true;\n      } else if (style === \"Cyber Diamond\") {\n        const sq = V.new();\n        const s = size * 0.65;\n        sq.setFrame_([(size - s) / 2, (size - s) / 2, s, s]);\n        sq.setBackgroundColor_(col);\n        sq.layer().setCornerRadius_(6);\n        box.addSubview_(sq);\n        addSpin = true;\n      } else if (style === \"Floating Hearts\") {\n        const lbl = LBL.new();\n        lbl.setFrame_([0, 0, size, size]);\n        lbl.setText_(\"♥\");\n        lbl.setTextAlignment_(1);\n        lbl.setTextColor_(col);\n        lbl.setFont_(FONT.systemFontOfSize_(size * 0.72));\n        box.addSubview_(lbl);\n      } else {\n        // Neon Orb & Rainbow Trail\n        box.setBackgroundColor_(col);\n        box.layer().setCornerRadius_(size / 2);\n        const coreSize = size * 0.42;\n        const core = V.new();\n        core.setFrame_([(size - coreSize) / 2, (size - coreSize) / 2, coreSize, coreSize]);\n        core.setBackgroundColor_(C.whiteColor());\n        core.setAlpha_(0.72);\n        core.layer().setCornerRadius_(coreSize / 2);\n        box.addSubview_(core);\n      }\n\n      whenGone(box, \"removeFromSuperview\", 0);\n      parent.addSubview_(box);\n\n      const anims = [];\n      const scale = KF.animationWithKeyPath_(\"transform.scale\");\n      scale.setValues_([0.2, 0.85, 1.05]);\n      scale.setKeyTimes_([0, 0.55, 1]);\n      anims.push(scale);\n\n      const fade = KF.animationWithKeyPath_(\"opacity\");\n      fade.setValues_([0, alpha, alpha * 0.45, 0]);\n      fade.setKeyTimes_([0, 0.12, 0.6, 1]);\n      anims.push(fade);\n\n      if (addSpin) {\n        const rot = KF.animationWithKeyPath_(\"transform.rotation.z\");\n        rot.setValues_([0, 1.57, 3.14]);\n        rot.setKeyTimes_([0, 0.5, 1]);\n        anims.push(rot);\n      }\n\n      const grp = Group.animation();\n      grp.setAnimations_(anims);\n      grp.setDuration_(dur);\n      box.layer().addAnimation_forKey_(grp, \"tapflash.fx\");\n\n      after(dur + 0.06, () => {\n        try { box.removeFromSuperview(); } catch (_) {}\n      });\n    } catch (_) {}\n  }\n\n  function trackTouches() {\n    if (!active) return;\n    try {\n      const step = clamp(\"density\", 1, 5, 2) * 7;\n      for (const sv of views(\"UIScrollView\")) {\n        if (!sv.window() || sv.isHidden()) continue;\n        if (sv.isTracking() || sv.isDragging()) {\n          const pan = sv.respondsToSelector_(\"panGestureRecognizer\") ? sv.panGestureRecognizer() : null;\n          if (pan && pan.numberOfTouches() > 0) {\n            const win = sv.window();\n            const pt = pan.locationInView_(win);\n            const key = `${Math.round(pt[0] / step)}x${Math.round(pt[1] / step)}`;\n            if (key !== lastKey && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {\n              lastKey = key;\n              spawn(win, pt[0], pt[1]);\n              after(0.14, () => { if (lastKey === key) lastKey = \"\"; });\n            }\n          }\n        }\n      }\n    } catch (_) {}\n  }\n\n  function start() {\n    if (timer) { timer(); timer = null; }\n    if (active) {\n      timer = every(0.025, trackTouches);\n    }\n  }\n\n  onSwitch(v => { active = !!v; start(); });\n  start();\n  log(\"Tap Flash 2.0.0 loaded\");\n})();"
   }
  ]
 }
