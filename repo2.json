@@ -1,13 +1,13 @@
 {
  "name": "Gogl-245t Pivot Test",
- "description": "Testing Home Pivot 1.0.5 (Global Scene Rotation) for jinsb.",
+ "description": "Testing Home Pivot 1.0.6 for jinsb.",
  "packages": [
   {
    "id": "com.gogl245t.homepivot",
    "name": "Home Pivot",
-   "version": "1.0.5",
+   "version": "1.0.6",
    "author": "Gogl-245t",
-   "description": "Глобальный поворот окна сцены дисплея (рабочий стол, док, клавиатура, полоска и приложения).",
+   "description": "Поворот рабочего стола строго на бок (90°) без переворота вверх ногами и без смещения Dynamic Island.",
    "section": "Home Screen",
    "prefs": [
     {
@@ -16,11 +16,16 @@
      "title": "Режим поворота",
      "options": [
       "Auto Sensor (по датчику)",
-      "Landscape Left (90°)",
-      "Landscape Right (-90°)",
-      "Upside Down (180°)"
+      "Landscape Left (на левый бок)",
+      "Landscape Right (на правый бок)"
      ],
      "default": "Auto Sensor (по датчику)"
+    },
+    {
+     "key": "invertSides",
+     "kind": "switch",
+     "title": "Инвертировать стороны (если перевёрнуто)",
+     "default": false
     },
     {
      "key": "stretch",
@@ -29,17 +34,11 @@
      "default": true
     },
     {
-     "key": "allowUpsideDown",
-     "kind": "switch",
-     "title": "Разрешить 180° в Auto",
-     "default": false
-    },
-    {
      "kind": "note",
-     "title": "Поворачивает глобальные окна сцен дисплея (FBRootWindow / UIRootSceneWindow) на уровне композитора SpringBoard."
+     "title": "Поворачивает рабочий стол строго на бок (без 180°) и не трогает Dynamic Island."
     }
    ],
-   "script": "// Home Pivot 1.0.5 for jinsb\n(() => {\n  const Device = cls(\"UIDevice\"), Screen = cls(\"UIScreen\"), KF = cls(\"CAKeyframeAnimation\"), Group = cls(\"CAAnimationGroup\");\n  let active = true, timer = null, currentAngle = 0, curSx = 1, curSy = 1, baseW = 0, baseH = 0;\n\n  function initMetrics() {\n    try {\n      const dev = Device && Device.respondsToSelector_(\"currentDevice\") ? Device.currentDevice() : null;\n      if (dev && dev.respondsToSelector_(\"beginGeneratingDeviceOrientationNotifications\")) {\n        dev.beginGeneratingDeviceOrientationNotifications();\n      }\n      const ms = Screen.mainScreen().bounds();\n      const w = Number(ms[2]), h = Number(ms[3]);\n      if (w > 0 && h > 0) {\n        baseW = Math.min(w, h);\n        baseH = Math.max(w, h);\n      }\n    } catch (_) {}\n  }\n\n  function getTargetAngle() {\n    const mode = pref(\"mode\") || \"Auto Sensor (по датчику)\";\n    if (mode === \"Landscape Left (90°)\") return Math.PI / 2;\n    if (mode === \"Landscape Right (-90°)\") return -Math.PI / 2;\n    if (mode === \"Upside Down (180°)\") return Math.PI;\n    try {\n      const dev = Device.currentDevice();\n      const o = dev && dev.respondsToSelector_(\"orientation\") ? Number(dev.orientation()) : 1;\n      const up = !!pref(\"allowUpsideDown\");\n      if (o === 3) return Math.PI / 2;\n      if (o === 4) return -Math.PI / 2;\n      if (o === 2 && up) return Math.PI;\n      if (o === 1) return 0;\n      return currentAngle;\n    } catch (_) {\n      return 0;\n    }\n  }\n\n  function getGlobalWindows() {\n    const list = [];\n    const classes = [\"FBRootWindow\", \"UIRootSceneWindow\", \"SBMainSwitcherWindow\", \"UIWindow\"];\n    const seen = new Set();\n    for (const cName of classes) {\n      try {\n        const arr = views(cName);\n        if (!arr || !arr.length) continue;\n        for (const w of arr) {\n          if (!w || w.isHidden() || seen.has(w)) continue;\n          const clsStr = String(w.class());\n          if (clsStr.includes(\"TextEffects\") || clsStr.includes(\"RemoteKeyboard\")) continue;\n          seen.add(w);\n          list.push(w);\n        }\n      } catch (_) {}\n    }\n    return list;\n  }\n\n  function applyGlobal(angle) {\n    if (baseW <= 0 || baseH <= 0) initMetrics();\n    if (baseW <= 0 || baseH <= 0) return;\n    const wins = getGlobalWindows();\n    if (!wins.length) return;\n\n    const isLandscape = Math.abs(Math.abs(angle) - Math.PI / 2) < 0.05;\n    const stretch = pref(\"stretch\") == null ? true : !!pref(\"stretch\");\n    const targetSx = isLandscape ? (stretch ? baseH / baseW : baseW / baseH) : 1.0;\n    const targetSy = isLandscape ? (baseW / baseH) : 1.0;\n\n    const prevAngle = currentAngle;\n    const prevSx = curSx;\n    const prevSy = curSy;\n\n    for (const w of wins) {\n      try {\n        const layer = w.layer();\n        if (!layer) continue;\n\n        const rot = KF.animationWithKeyPath_(\"transform.rotation.z\");\n        rot.setValues_([prevAngle, angle]);\n        rot.setKeyTimes_([0, 1]);\n\n        const sx = KF.animationWithKeyPath_(\"transform.scale.x\");\n        sx.setValues_([prevSx, targetSx]);\n        sx.setKeyTimes_([0, 1]);\n\n        const sy = KF.animationWithKeyPath_(\"transform.scale.y\");\n        sy.setValues_([prevSy, targetSy]);\n        sy.setKeyTimes_([0, 1]);\n\n        const grp = Group.animation();\n        grp.setAnimations_([rot, sx, sy]);\n        grp.setDuration_(Math.abs(angle - prevAngle) > 0.01 ? 0.25 : 0.05);\n        grp.setFillMode_(\"forwards\");\n        grp.setRemovedOnCompletion_(false);\n        layer.addAnimation_forKey_(grp, \"homepivot.global\");\n\n        if (w.respondsToSelector_(\"setCenter_\")) {\n          w.setCenter_([baseW / 2, baseH / 2]);\n        }\n      } catch (_) {}\n    }\n    currentAngle = angle;\n    curSx = targetSx;\n    curSy = targetSy;\n  }\n\n  function tick() {\n    if (!active) return;\n    try {\n      const target = getTargetAngle();\n      if (Math.abs(target - currentAngle) > 0.01) {\n        applyGlobal(target);\n      }\n    } catch (_) {}\n  }\n\n  function start() {\n    if (timer) { timer(); timer = null; }\n    if (active) {\n      initMetrics();\n      applyGlobal(getTargetAngle());\n      timer = every(0.4, tick);\n    } else {\n      applyGlobal(0);\n    }\n  }\n\n  onSwitch(v => { active = !!v; start(); });\n  onPrefs(() => { if (active) applyGlobal(getTargetAngle()); });\n  start();\n  log(\"Home Pivot 1.0.5 loaded\");\n})();"
+   "script": "// Home Pivot 1.0.6 for jinsb\n(() => {\n  const Device = cls(\"UIDevice\"), Screen = cls(\"UIScreen\"), KF = cls(\"CAKeyframeAnimation\"), Group = cls(\"CAAnimationGroup\");\n  let active = true, timer = null, currentAngle = 0, curSx = 1, curSy = 1, baseW = 0, baseH = 0;\n\n  function initMetrics() {\n    try {\n      const dev = Device && Device.respondsToSelector_(\"currentDevice\") ? Device.currentDevice() : null;\n      if (dev && dev.respondsToSelector_(\"beginGeneratingDeviceOrientationNotifications\")) {\n        dev.beginGeneratingDeviceOrientationNotifications();\n      }\n      const ms = Screen.mainScreen().bounds();\n      const w = Number(ms[2]), h = Number(ms[3]);\n      if (w > 0 && h > 0) {\n        baseW = Math.min(w, h);\n        baseH = Math.max(w, h);\n      }\n    } catch (_) {}\n  }\n\n  function getTargetAngle() {\n    const mode = pref(\"mode\") || \"Auto Sensor (по датчику)\";\n    const inv = !!pref(\"invertSides\") ? -1 : 1;\n    if (mode === \"Landscape Left (на левый бок)\") return (Math.PI / 2) * inv;\n    if (mode === \"Landscape Right (на правый бок)\") return (-Math.PI / 2) * inv;\n    try {\n      const dev = Device.currentDevice();\n      const o = dev && dev.respondsToSelector_(\"orientation\") ? Number(dev.orientation()) : 1;\n      if (o === 3) return (Math.PI / 2) * inv;\n      if (o === 4) return (-Math.PI / 2) * inv;\n      if (o === 1) return 0;\n      return currentAngle;\n    } catch (_) {\n      return 0;\n    }\n  }\n\n  function getSafeTargets() {\n    const list = [];\n    try {\n      const wins = views(\"SBHomeScreenWindow\");\n      if (wins && wins.length) {\n        for (const w of wins) {\n          if (!w || w.isHidden()) continue;\n          const clsStr = String(w.class());\n          if (clsStr.includes(\"Aperture\") || clsStr.includes(\"Keyboard\") || clsStr.includes(\"Gesture\")) continue;\n          list.push(w);\n        }\n      }\n    } catch (_) {}\n    if (!list.length) {\n      try {\n        const folders = views(\"SBRootFolderView\");\n        if (folders && folders.length) {\n          for (const f of folders) {\n            if (f && f.window() && !f.isHidden()) list.push(f);\n          }\n        }\n      } catch (_) {}\n    }\n    return list;\n  }\n\n  function applySafe(angle) {\n    if (baseW <= 0 || baseH <= 0) initMetrics();\n    if (baseW <= 0 || baseH <= 0) return;\n    const targets = getSafeTargets();\n    if (!targets.length) return;\n\n    const isLandscape = Math.abs(Math.abs(angle) - Math.PI / 2) < 0.05;\n    const stretch = pref(\"stretch\") == null ? true : !!pref(\"stretch\");\n    const targetSx = isLandscape ? (stretch ? baseH / baseW : baseW / baseH) : 1.0;\n    const targetSy = isLandscape ? (baseW / baseH) : 1.0;\n\n    const prevAngle = currentAngle;\n    const prevSx = curSx;\n    const prevSy = curSy;\n\n    for (const v of targets) {\n      try {\n        const layer = v.layer();\n        if (!layer) continue;\n\n        const rot = KF.animationWithKeyPath_(\"transform.rotation.z\");\n        rot.setValues_([prevAngle, angle]);\n        rot.setKeyTimes_([0, 1]);\n\n        const sx = KF.animationWithKeyPath_(\"transform.scale.x\");\n        sx.setValues_([prevSx, targetSx]);\n        sx.setKeyTimes_([0, 1]);\n\n        const sy = KF.animationWithKeyPath_(\"transform.scale.y\");\n        sy.setValues_([prevSy, targetSy]);\n        sy.setKeyTimes_([0, 1]);\n\n        const grp = Group.animation();\n        grp.setAnimations_([rot, sx, sy]);\n        grp.setDuration_(Math.abs(angle - prevAngle) > 0.01 ? 0.25 : 0.05);\n        grp.setFillMode_(\"forwards\");\n        grp.setRemovedOnCompletion_(false);\n        layer.addAnimation_forKey_(grp, \"homepivot.safe\");\n      } catch (_) {}\n    }\n    currentAngle = angle;\n    curSx = targetSx;\n    curSy = targetSy;\n  }\n\n  function tick() {\n    if (!active) return;\n    try {\n      const target = getTargetAngle();\n      if (Math.abs(target - currentAngle) > 0.01) {\n        applySafe(target);\n      }\n    } catch (_) {}\n  }\n\n  function start() {\n    if (timer) { timer(); timer = null; }\n    if (active) {\n      initMetrics();\n      applySafe(getTargetAngle());\n      timer = every(0.4, tick);\n    } else {\n      applySafe(0);\n    }\n  }\n\n  onSwitch(v => { active = !!v; start(); });\n  onPrefs(() => { if (active) applySafe(getTargetAngle()); });\n  start();\n  log(\"Home Pivot 1.0.6 loaded\");\n})();"
   }
  ]
 }
