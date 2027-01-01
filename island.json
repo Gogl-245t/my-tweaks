@@ -1,0 +1,64 @@
+{
+ "name": "Gogl-245t Island Test",
+ "description": "Custom Dynamic Island image and animation tweak for jinsb.",
+ "packages": [
+  {
+   "id": "com.gogl245t.islandpet",
+   "name": "Island Pet",
+   "version": "1.0.0",
+   "author": "Gogl-245t",
+   "description": "Adds a custom animated image or cute pixel pet sitting right on top of Dynamic Island.",
+   "section": "Dynamic Island",
+   "prefs": [
+    {
+     "key": "style",
+     "kind": "choice",
+     "title": "Персонаж / Картинка",
+     "options": [
+      "Custom Image (island.png)",
+      "Cyber Cat (Котик)",
+      "Pixel Ghost (Призрак)",
+      "Neon Slime (Слайм)",
+      "Energy Core (Ядро)"
+     ],
+     "default": "Cyber Cat (Котик)"
+    },
+    {
+     "key": "anim",
+     "kind": "choice",
+     "title": "Анимация",
+     "options": [
+      "Bounce (Прыжки)",
+      "Walk Across (Бегает по острову)",
+      "Pulse Glow (Пульсация)",
+      "Wiggle (Покачивание)"
+     ],
+     "default": "Walk Across (Бегает по острову)"
+    },
+    {
+     "key": "size",
+     "kind": "slider",
+     "title": "Размер (px)",
+     "min": 18,
+     "max": 48,
+     "step": 2,
+     "default": 28
+    },
+    {
+     "key": "offsetY",
+     "kind": "slider",
+     "title": "Сдвиг по вертикали (px)",
+     "min": -15,
+     "max": 25,
+     "step": 1,
+     "default": -6
+    },
+    {
+     "kind": "note",
+     "title": "Чтобы поставить свою картинку: загрузи PNG-файл с именем island.png в свой репозиторий на GitHub (Gogl-245t/my-tweaks) и выбери Custom Image (island.png)."
+    }
+   ],
+   "script": "// Island Pet 1.0.0 for jinsb\n(() => {\n  const V = cls(\"UIView\"), IV = cls(\"UIImageView\"), IMG = cls(\"UIImage\"), URL = cls(\"NSURL\"), DATA = cls(\"NSData\");\n  const C = cls(\"UIColor\"), KF = cls(\"CAKeyframeAnimation\"), Group = cls(\"CAAnimationGroup\");\n  const TAG = 9941208;\n  const IMG_URL = \"https://raw.githubusercontent.com/Gogl-245t/my-tweaks/main/island.png\";\n  let active = true, timer = null, cachedImg = null, triedLoad = false, lastSig = \"\";\n\n  const clamp = (k, min, max, def) => {\n    const v = Number(pref(k));\n    return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def;\n  };\n\n  function getCustomImage() {\n    if (cachedImg) return cachedImg;\n    if (triedLoad) return null;\n    triedLoad = true;\n    try {\n      const u = URL.URLWithString_(IMG_URL);\n      if (!u) return null;\n      const d = DATA.dataWithContentsOfURL_(u);\n      if (!d) return null;\n      const im = IMG.imageWithData_(d);\n      if (im) cachedImg = im;\n      return im;\n    } catch (_) { return null; }\n  }\n\n  function findIslandHost() {\n    const candidates = [\"SBSystemApertureViewController\", \"SBSystemApertureContainerView\", \"SBSystemApertureWindow\", \"UIWindow\"];\n    for (const cName of candidates) {\n      try {\n        const arr = views(cName);\n        if (!arr || !arr.length) continue;\n        for (const v of arr) {\n          if (!v || v.isHidden()) continue;\n          const clsStr = String(v.class());\n          if (cName === \"UIWindow\" && !clsStr.includes(\"Aperture\") && !clsStr.includes(\"StatusBar\")) continue;\n          const b = v.bounds();\n          if (b && Number(b[2]) > 100 && Number(b[3]) > 20) return v;\n        }\n      } catch (_) {}\n    }\n    return null;\n  }\n\n  function clearPet() {\n    try {\n      for (const v of views(\"UIView\")) {\n        if (v && v.tag() === TAG) v.removeFromSuperview();\n      }\n    } catch (_) {}\n    lastSig = \"\";\n  }\n\n  function drawBuiltIn(box, style, sz) {\n    const colMap = {\n      \"Cyber Cat (Котик)\": [0.15, 0.9, 1.0],\n      \"Pixel Ghost (Призрак)\": [0.72, 0.4, 1.0],\n      \"Neon Slime (Слайм)\": [0.22, 1.0, 0.45],\n      \"Energy Core (Ядро)\": [1.0, 0.78, 0.18]\n    };\n    const rgb = colMap[style] || [0.15, 0.9, 1.0];\n    const mainCol = C.colorWithRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], 1.0);\n\n    const body = V.new();\n    body.setFrame_([sz * 0.15, sz * 0.25, sz * 0.7, sz * 0.65]);\n    body.setBackgroundColor_(mainCol);\n    body.layer().setCornerRadius_(style.includes(\"Core\") ? sz * 0.32 : sz * 0.22);\n    box.addSubview_(body);\n\n    if (style.includes(\"Cat\")) {\n      const earL = V.new();\n      earL.setFrame_([sz * 0.18, sz * 0.08, sz * 0.2, sz * 0.25]);\n      earL.setBackgroundColor_(mainCol);\n      earL.layer().setCornerRadius_(3);\n      const earR = V.new();\n      earR.setFrame_([sz * 0.62, sz * 0.08, sz * 0.2, sz * 0.25]);\n      earR.setBackgroundColor_(mainCol);\n      earR.layer().setCornerRadius_(3);\n      box.addSubview_(earL);\n      box.addSubview_(earR);\n    }\n\n    const eyeL = V.new();\n    eyeL.setFrame_([sz * 0.22, sz * 0.22, sz * 0.13, sz * 0.16]);\n    eyeL.setBackgroundColor_(C.blackColor());\n    eyeL.layer().setCornerRadius_(2);\n    const eyeR = V.new();\n    eyeR.setFrame_([sz * 0.45, sz * 0.22, sz * 0.13, sz * 0.16]);\n    eyeR.setBackgroundColor_(C.blackColor());\n    eyeR.layer().setCornerRadius_(2);\n    body.addSubview_(eyeL);\n    body.addSubview_(eyeR);\n  }\n\n  function updatePet() {\n    if (!active) return;\n    try {\n      const host = findIslandHost();\n      if (!host) return;\n      const hb = host.bounds();\n      const hw = Number(hb[2]);\n      if (!(hw > 100)) return;\n\n      const style = pref(\"style\") || \"Cyber Cat (Котик)\";\n      const anim = pref(\"anim\") || \"Walk Across (Бегает по острову)\";\n      const sz = clamp(\"size\", 18, 48, 28);\n      const offY = clamp(\"offsetY\", -15, 25, -6);\n      const sig = `${style}|${anim}|${sz}|${offY}|${hw}`;\n\n      let pet = host.viewWithTag_(TAG);\n      if (pet && lastSig === sig) return;\n      if (pet) pet.removeFromSuperview();\n\n      // Dynamic Island on iPhone is centered at top (~y=11..35)\n      const cx = hw / 2;\n      const baseY = Math.max(2, 18 + offY - sz * 0.5);\n\n      pet = V.new();\n      pet.setTag_(TAG);\n      pet.setFrame_([cx - sz / 2, baseY, sz, sz]);\n      pet.setUserInteractionEnabled_(false);\n      pet.setAccessibilityElementsHidden_(true);\n      pet.layer().setZPosition_(9999);\n\n      if (style === \"Custom Image (island.png)\") {\n        const img = getCustomImage();\n        if (img) {\n          const iv = IV.new();\n          iv.setFrame_([0, 0, sz, sz]);\n          iv.setImage_(img);\n          iv.setContentMode_(1);\n          pet.addSubview_(iv);\n        } else {\n          drawBuiltIn(pet, \"Cyber Cat (Котик)\", sz);\n        }\n      } else {\n        drawBuiltIn(pet, style, sz);\n      }\n\n      whenGone(pet, \"removeFromSuperview\", 0);\n      host.addSubview_(pet);\n\n      const layer = pet.layer();\n      if (anim === \"Walk Across (Бегает по острову)\") {\n        const tx = KF.animationWithKeyPath_(\"transform.translation.x\");\n        tx.setValues_([-42, 0, 42, 0, -42]);\n        tx.setKeyTimes_([0, 0.25, 0.5, 0.75, 1]);\n\n        const ty = KF.animationWithKeyPath_(\"transform.translation.y\");\n        ty.setValues_([0, -4, 0, -4, 0, -4, 0, -4, 0]);\n        ty.setKeyTimes_([0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]);\n\n        const grp = Group.animation();\n        grp.setAnimations_([tx, ty]);\n        grp.setDuration_(4.2);\n        grp.setRepeatCount_(1e8);\n        layer.addAnimation_forKey_(grp, \"islandpet.walk\");\n      } else if (anim === \"Pulse Glow (Пульсация)\") {\n        const sc = KF.animationWithKeyPath_(\"transform.scale\");\n        sc.setValues_([0.88, 1.18, 0.88]);\n        sc.setKeyTimes_([0, 0.5, 1]);\n        sc.setDuration_(1.6);\n        sc.setRepeatCount_(1e8);\n        layer.addAnimation_forKey_(sc, \"islandpet.pulse\");\n      } else if (anim === \"Wiggle (Покачивание)\") {\n        const rot = KF.animationWithKeyPath_(\"transform.rotation.z\");\n        rot.setValues_([-0.22, 0.22, -0.22]);\n        rot.setKeyTimes_([0, 0.5, 1]);\n        rot.setDuration_(1.1);\n        rot.setRepeatCount_(1e8);\n        layer.addAnimation_forKey_(rot, \"islandpet.wiggle\");\n      } else {\n        const ty = KF.animationWithKeyPath_(\"transform.translation.y\");\n        ty.setValues_([0, -8, 0]);\n        ty.setKeyTimes_([0, 0.45, 1]);\n        ty.setDuration_(0.9);\n        ty.setRepeatCount_(1e8);\n        layer.addAnimation_forKey_(ty, \"islandpet.bounce\");\n      }\n\n      lastSig = sig;\n    } catch (e) {\n      log(\"Island Pet error: \" + String(e));\n    }\n  }\n\n  function start() {\n    clearPet();\n    if (timer) { timer(); timer = null; }\n    if (active) {\n      triedLoad = false;\n      updatePet();\n      timer = every(2.5, updatePet);\n    }\n  }\n\n  onSwitch(v => { active = !!v; start(); });\n  onPrefs(start);\n  start();\n  log(\"Island Pet 1.0.0 loaded\");\n})();"
+  }
+ ]
+}
